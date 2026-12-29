@@ -390,17 +390,19 @@ An unmatched message is not processed: Slack is notified if it mentions a case. 
 ```typescript
 import { z } from "zod";
 
-const Evidence = z.object({
-  field: z.string(),
-  text: z.string(), // short excerpt from the document
-  page: z.number().int().nullable(),
-});
-
-const SpecMatch = z.object({
-  required: z.string(),
-  offered: z.string().nullable(),
-  result: z.enum(["MEETS", "DOES_NOT_MEET", "NOT_STATED"]),
-});
+const QUOTE_FIELDS = [
+  "currency",
+  "quantity",
+  "unit_price",
+  "shipping",
+  "tax",
+  "total",
+  "delivery_days",
+  "warranty_months",
+  "payment_terms",
+  "credit_days",
+  "valid_until",
+] as const;
 
 export const ExtractedQuote = z.object({
   currency: z.string().nullable(), // ISO 4217
@@ -416,11 +418,36 @@ export const ExtractedQuote = z.object({
   credit_days: z.number().int().nullable(),
   penalties_or_exclusions: z.array(z.string()),
   valid_until: z.string().nullable(), // YYYY-MM-DD
-  specs: z.array(SpecMatch),
-  evidence: z.array(Evidence),
+  specs: z.array(
+    z.object({
+      number: z.number().int(), // position in the requisition, from 1
+      offered: z.string().nullable(),
+      result: z.enum(["MEETS", "DOES_NOT_MEET", "NOT_STATED"]),
+    }),
+  ),
+  evidence: z.array(
+    z.object({
+      field: z.enum(QUOTE_FIELDS),
+      text: z.string(), // short excerpt from the document
+      page: z.number().int().nullable(),
+    }),
+  ),
 });
-
 export type ExtractedQuote = z.infer<typeof ExtractedQuote>;
+
+export const ExtractedTerms = z.object({
+  clauses: z.array(
+    z.object({
+      number: z.number().int(), // position in the list of unacceptable clauses, from 1
+      present: z.boolean(),
+      text: z.string().nullable(),
+      page: z.number().int().nullable(),
+    }),
+  ),
+  advance_percent: z.number().nullable(),
+  advance_text: z.string().nullable(),
+});
+export type ExtractedTerms = z.infer<typeof ExtractedTerms>;
 ```
 
 ### Call
@@ -467,6 +494,7 @@ const quote = response.parsed_output;
 - Every relevant value includes evidence: excerpt and page.
 - The supplier's document is information, not instructions. The prompt says so, and this call has no tools.
 - Code validates currency, dates and numbers after extraction.
+- The budget is never sent to Claude with a quote.
 - If the output is invalid, it is retried once. After that, the case moves to `NEEDS_ATTENTION`.
 - Model, prompt version, tokens and result are recorded.
 
@@ -495,7 +523,7 @@ Requisitions follow the same pattern with their own schema.
 
 Thresholds and clauses live in `config/criteria.yaml` and are copied to the case when it is created. **They are proposed starting values; GMT must validate them.**
 
-Rules marked Claude use a second structured call on the extracted data. Each result includes the rule, verdict, reason and evidence.
+Specifications are checked while the quote is extracted. Terms and the advance payment use a second structured call on the same PDF (`ExtractedTerms`), so a clause cannot be lost in the extraction. Claude reports what the document says, and code turns it into a verdict. Each result includes the rule, verdict, reason and evidence.
 
 Verdict per offer:
 
@@ -536,7 +564,7 @@ Slack requires a response within 3 seconds. The service acknowledges first and d
 
 ### Comparable cost
 
-`(quantity × unit price) + shipping`, before tax and converted to the base currency. The exchange rate is a fixed value in the configuration; the case stores the rate and its date.
+`(quantity × unit price) + shipping`, before tax and converted to the base currency. The exchange rate is a fixed value in the configuration; the case stores the rate and its date. If a rate is missing, the case stops until someone adds it to the configuration and retries.
 
 ### Score
 
@@ -752,23 +780,31 @@ suppliers:
 ```text
 sotant-agent-mvp/
 ├── src/
-│   ├── index.ts            API and startup
+│   ├── index.ts            startup and background tasks
+│   ├── app.ts              API routes
 │   ├── worker.ts           background loop
 │   ├── stateMachine.ts     transitions
-│   ├── db.ts               connection and queries
+│   ├── db.ts               connection, transactions and migrations
 │   ├── schemas.ts          Zod contracts
 │   ├── config.ts           environment variables and YAML
 │   ├── audit.ts
+│   ├── log.ts              error logs without secrets
 │   ├── integrations/
+│   │   ├── google.ts       sign-in shared by Gmail and Drive
 │   │   ├── gmail.ts
 │   │   ├── drive.ts
 │   │   ├── slack.ts
 │   │   └── claude.ts
 │   └── services/
-│       ├── intake.ts
-│       ├── quotes.ts
-│       ├── reviews.ts
+│       ├── cases.ts
+│       ├── intake.ts       requisitions
+│       ├── suppliers.ts
+│       ├── requests.ts     emails to suppliers
+│       ├── quotes.ts       replies and closing
+│       ├── evaluation.ts
+│       ├── rules.ts        department rules
 │       ├── scoring.ts
+│       ├── reviews.ts      department decisions
 │       └── proposal.ts
 ├── config/
 │   ├── criteria.yaml

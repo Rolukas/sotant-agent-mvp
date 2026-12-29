@@ -5,6 +5,7 @@ import { createDocumentReader } from "./integrations/claude.ts";
 import { createDriveStore } from "./integrations/drive.ts";
 import { createMailStore, restrictRecipients } from "./integrations/gmail.ts";
 import { createGoogleAuth } from "./integrations/google.ts";
+import { evaluateCases, type EvaluationDeps } from "./services/evaluation.ts";
 import { discoverRequisitions, prepareNewCases, type IntakeDeps } from "./services/intake.ts";
 import { closeFinishedCollections, receiveQuotes, type QuoteDeps } from "./services/quotes.ts";
 import { sendRequests, type RequestDeps } from "./services/requests.ts";
@@ -35,17 +36,19 @@ function runWorker(settings: WorkerEnv) {
     refreshToken: settings.GOOGLE_REFRESH_TOKEN,
   });
   const drive = createDriveStore(auth);
+  const reader = createDocumentReader(settings.ANTHROPIC_API_KEY, env.CLAUDE_MODEL);
   const mail = restrictRecipients(createMailStore(auth), settings.EMAIL_ALLOWLIST);
   const intake: IntakeDeps = {
     pool,
     drive,
-    reader: createDocumentReader(settings.ANTHROPIC_API_KEY, env.CLAUDE_MODEL),
+    reader,
     requisitionsFolderId: settings.DRIVE_REQUISITIONS_FOLDER_ID,
     suppliersFileId: settings.DRIVE_SUPPLIERS_FILE_ID,
     loadCriteria,
   };
   const requests: RequestDeps = { pool, mail, deadlineMinutes: env.QUOTE_DEADLINE_MINUTES };
   const quotes: QuoteDeps = { pool, mail, drive, casesFolderId: settings.DRIVE_CASES_FOLDER_ID };
+  const evaluation: EvaluationDeps = { pool, drive, reader, loadCriteria };
   return startWorker(
     [
       { name: "discover requisitions", run: () => discoverRequisitions(intake) },
@@ -59,6 +62,7 @@ function runWorker(settings: WorkerEnv) {
           await closeFinishedCollections(quotes);
         },
       },
+      { name: "evaluate quotes", run: () => evaluateCases(evaluation) },
     ],
     env.POLL_INTERVAL_SECONDS * 1000,
   );

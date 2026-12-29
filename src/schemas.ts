@@ -52,3 +52,62 @@ export function checkRequisition(extracted: ExtractedRequisition, today: string)
   if (!result.success || problems.size > 0) return { ok: false, problems: [...problems] };
   return { ok: true, requisition: result.data };
 }
+
+const QUOTE_FIELDS = [
+  "currency",
+  "quantity",
+  "unit_price",
+  "shipping",
+  "tax",
+  "total",
+  "delivery_days",
+  "warranty_months",
+  "payment_terms",
+  "credit_days",
+  "valid_until",
+] as const;
+
+export const ExtractedQuote = z.object({
+  currency: z.string().nullable(), // ISO 4217
+  quantity: z.string().nullable(), // decimals as text
+  unit_price: z.string().nullable(),
+  shipping: z.string().nullable(),
+  tax: z.string().nullable(),
+  total: z.string().nullable(),
+  delivery_days: z.number().int().nullable(),
+  warranty_months: z.number().int().nullable(),
+  warranty_terms: z.string().nullable(),
+  payment_terms: z.string().nullable(),
+  credit_days: z.number().int().nullable(),
+  penalties_or_exclusions: z.array(z.string()),
+  valid_until: z.string().nullable(), // YYYY-MM-DD
+  specs: z.array(
+    z.object({
+      number: z.number().int(), // position in the requisition, from 1
+      offered: z.string().nullable(),
+      result: z.enum(["MEETS", "DOES_NOT_MEET", "NOT_STATED"]),
+    }),
+  ),
+  evidence: z.array(
+    z.object({
+      field: z.enum(QUOTE_FIELDS),
+      text: z.string(), // short excerpt from the document
+      page: z.number().int().nullable(),
+    }),
+  ),
+});
+export type ExtractedQuote = z.infer<typeof ExtractedQuote>;
+
+export const ExtractedTerms = z.object({
+  clauses: z.array(
+    z.object({
+      number: z.number().int(), // position in the list of unacceptable clauses, from 1
+      present: z.boolean(),
+      text: z.string().nullable(),
+      page: z.number().int().nullable(),
+    }),
+  ),
+  advance_percent: z.number().nullable(),
+  advance_text: z.string().nullable(),
+});
+export type ExtractedTerms = z.infer<typeof ExtractedTerms>;

@@ -112,7 +112,7 @@ describe("intake", () => {
         readSheetAsCsv: async () => sheet,
         saveQuote: vi.fn(),
       },
-      reader: { readRequisition },
+      reader: { readRequisition, readQuote: vi.fn(), readTerms: vi.fn() },
       requisitionsFolderId: "folder",
       suppliersFileId: "sheet",
       loadCriteria,
