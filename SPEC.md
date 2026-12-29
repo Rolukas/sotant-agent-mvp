@@ -360,7 +360,7 @@ To avoid sending twice, the request moves to `SENDING` before calling Gmail and 
 
 ### Receiving
 
-Every 30 seconds the service looks for recent messages in the inbox and, for each one:
+Every 30 seconds the service looks for recent messages in the inbox. It also takes replies that Gmail sent to Spam, but only in a conversation the agent started, because a sender or a case number can be faked. For each one:
 
 1. Skips those already in `inbound_emails`.
 2. Matches the request by Gmail thread. For a new thread, it requires the case ID in the subject **and** a sender that matches the supplier.

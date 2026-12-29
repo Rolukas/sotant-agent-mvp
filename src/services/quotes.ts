@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { AGENT, recordEvent, type Actor } from "../audit.ts";
 import { withTransaction, type Pool, type Tx } from "../db.ts";
 import { assertPdf, UnreadableFileError, type DriveStore } from "../integrations/drive.ts";
-import type { IncomingEmail, MailStore } from "../integrations/gmail.ts";
+import type { IncomingEmail, ListedEmail, MailStore } from "../integrations/gmail.ts";
 import { logError } from "../log.ts";
 import { CaseNotFoundError, flagCase, transition, type CaseStatus } from "../stateMachine.ts";
 
@@ -38,7 +38,8 @@ async function matchRequest(pool: Pool, email: IncomingEmail): Promise<MatchedRf
 
 /** Saves every new reply. A message that fails is tried again on the next pass. */
 export async function receiveQuotes(deps: QuoteDeps): Promise<void> {
-  const ids = await deps.mail.listInbox();
+  const [inbox, spam] = await Promise.all([deps.mail.listInbox(), deps.mail.listSpam()]);
+  const ids = [...inbox, ...(await repliesAmong(deps.pool, spam))];
   const { rows } = await deps.pool.query<{ gmail_message_id: string }>(
     "SELECT gmail_message_id FROM inbound_emails WHERE gmail_message_id = ANY($1)",
     [ids],
@@ -50,6 +51,19 @@ export async function receiveQuotes(deps: QuoteDeps): Promise<void> {
       logError(`Email ${id} could not be processed`, error),
     );
   }
+}
+
+/**
+ * Gmail sometimes sends a real quote to Spam. From there, only replies in a conversation we
+ * started count: anyone can fake a sender or a case number, but not the conversation.
+ */
+async function repliesAmong(pool: Pool, spam: ListedEmail[]): Promise<string[]> {
+  const { rows } = await pool.query<{ gmail_thread_id: string }>(
+    "SELECT gmail_thread_id FROM rfqs WHERE gmail_thread_id = ANY($1)",
+    [spam.map((m) => m.threadId)],
+  );
+  const ours = new Set(rows.map((r) => r.gmail_thread_id));
+  return spam.filter((m) => ours.has(m.threadId)).map((m) => m.id);
 }
 
 /** Returns false if this email was already recorded. */

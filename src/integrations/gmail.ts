@@ -21,6 +21,11 @@ export interface IncomingEmail {
   pdfs: { name: string; read: () => Promise<Buffer> }[];
 }
 
+export interface ListedEmail {
+  id: string;
+  threadId: string;
+}
+
 /** What the services need from Gmail. Tests replace it with a simulated one. */
 export interface MailStore {
   send(email: OutgoingEmail): Promise<{ threadId: string }>;
@@ -28,6 +33,8 @@ export interface MailStore {
   findSent(to: string, subject: string): Promise<{ threadId: string } | null>;
   /** Recent inbox messages, oldest first. */
   listInbox(): Promise<string[]>;
+  /** Recent spam, oldest first. Only the IDs, so its content is not read without a reason. */
+  listSpam(): Promise<ListedEmail[]>;
   read(id: string): Promise<IncomingEmail>;
 }
 
@@ -87,6 +94,24 @@ export function createMailStore(auth: GoogleAuth): MailStore {
     return (name: string) => headers.get(name) ?? "";
   };
 
+  /** Messages from the last 7 days, oldest first. */
+  async function list(folder: "in:inbox" | "in:spam"): Promise<ListedEmail[]> {
+    const found: ListedEmail[] = [];
+    let pageToken: string | undefined;
+    do {
+      const { data } = await messages.list({
+        userId,
+        q: `${folder} newer_than:7d`,
+        includeSpamTrash: folder === "in:spam",
+        maxResults: 500,
+        ...(pageToken ? { pageToken } : {}),
+      });
+      for (const { id, threadId } of data.messages ?? []) if (id && threadId) found.push({ id, threadId });
+      pageToken = data.nextPageToken ?? undefined;
+    } while (pageToken);
+    return found.reverse();
+  }
+
   return {
     async send({ to, subject, text }) {
       const raw = (await new MailComposer({ to, subject, text }).compile().build()).toString("base64url");
@@ -121,21 +146,8 @@ export function createMailStore(auth: GoogleAuth): MailStore {
       return null;
     },
 
-    async listInbox() {
-      const ids: string[] = [];
-      let pageToken: string | undefined;
-      do {
-        const { data } = await messages.list({
-          userId,
-          q: "in:inbox newer_than:7d",
-          maxResults: 500,
-          ...(pageToken ? { pageToken } : {}),
-        });
-        for (const { id } of data.messages ?? []) if (id) ids.push(id);
-        pageToken = data.nextPageToken ?? undefined;
-      } while (pageToken);
-      return ids.reverse();
-    },
+    listInbox: async () => (await list("in:inbox")).map((m) => m.id),
+    listSpam: () => list("in:spam"),
 
     async read(id) {
       const { data } = await messages.get({ userId, id, format: "full" });

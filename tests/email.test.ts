@@ -42,6 +42,7 @@ const B = "shop+supplierb@example.com";
 let pool: Pool;
 let sent: (OutgoingEmail & { threadId: string })[];
 let inbox: IncomingEmail[];
+let spam: Set<string>;
 let deps: QuoteDeps & { deadlineMinutes: number };
 const send = vi.fn<MailStore["send"]>();
 const saveQuote = vi.fn<DriveStore["saveQuote"]>();
@@ -106,6 +107,7 @@ beforeEach(async () => {
   await pool.query("UPDATE cases SET status = 'REJECTED'"); // cases of earlier tests stay out of the way
   sent = [];
   inbox = [];
+  spam = new Set();
   send.mockReset().mockImplementation(async (email) => {
     const threadId = `thread-${++counter}`;
     sent.push({ ...email, threadId });
@@ -119,7 +121,8 @@ beforeEach(async () => {
     mail: {
       send,
       findSent: async (to, subject) => sent.find((e) => e.to === to && e.subject === subject) ?? null,
-      listInbox: async () => inbox.map((e) => e.id),
+      listInbox: async () => inbox.filter((e) => !spam.has(e.id)).map((e) => e.id),
+      listSpam: async () => inbox.filter((e) => spam.has(e.id)),
       read: async (id) => inbox.find((e) => e.id === id)!,
     },
     drive: { listFiles: vi.fn(), readAsPdf: vi.fn(), readSheetAsCsv: vi.fn(), saveQuote, saveProposal: vi.fn() },
@@ -248,6 +251,20 @@ describe("receiving", () => {
       [B, 1, false],
       [A, 3, true],
     ]);
+  });
+
+  it("finds a reply in Spam, but only in a conversation it started", async () => {
+    await pool.query("UPDATE rfqs SET supplier_email = 'only@example.com' WHERE case_id = $1 AND supplier_name = $2", [id, B]);
+    reply({ threadId: threadOf(id, A) });
+    reply({ subject: `Quote ${id}`, from: "only@example.com" }); // could be a fake sender
+    spam = new Set(inbox.map((e) => e.id));
+    await collect();
+    await collect();
+    expect((await quotes(id)).map((q) => q.supplier_name)).toEqual([A]);
+
+    spam.clear(); // a person marks it as not spam
+    await collect();
+    expect((await quotes(id)).map((q) => q.supplier_name)).toEqual([A, B]);
   });
 
   it("uses the email text when there is no PDF", async () => {
