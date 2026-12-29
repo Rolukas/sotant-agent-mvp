@@ -28,6 +28,9 @@ const WorkerEnv = z.object({
     .string()
     .transform((list) => list.split(",").map((address) => address.trim()).filter(Boolean))
     .refine((list) => list.length > 0),
+  SLACK_BOT_TOKEN: z.string().min(1),
+  SLACK_SIGNING_SECRET: z.string().min(1),
+  SLACK_CHANNEL_ID: z.string().min(1),
 });
 export type WorkerEnv = z.infer<typeof WorkerEnv>;
 
@@ -76,6 +79,12 @@ export type Roles = z.infer<typeof Roles>;
 const readYaml = (name: string): unknown =>
   parse(readFileSync(new URL(`../config/${name}`, import.meta.url), "utf8"));
 
-export const loadEnv = (source: NodeJS.ProcessEnv = process.env) => Env.parse(source);
+export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
+  const result = Env.safeParse(source);
+  if (result.success) return result.data;
+  // Names only: a value could be a secret.
+  const names = result.error.issues.map((issue) => String(issue.path[0]));
+  throw new Error(`Missing or invalid settings: ${names.join(", ")}`);
+}
 export const loadCriteria = (): Criteria => Criteria.parse(readYaml("criteria.yaml"));
 export const loadRoles = (): Roles => Roles.parse(readYaml("roles.yaml"));

@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { AGENT, listEvents, type Actor } from "../src/audit.ts";
-import { loadCriteria, loadRoles } from "../src/config.ts";
+import { loadCriteria, loadEnv, loadRoles } from "../src/config.ts";
 import { createPool, migrate, withTransaction, type Pool } from "../src/db.ts";
 import { createCase } from "../src/services/cases.ts";
 import {
@@ -32,11 +32,14 @@ beforeAll(async () => {
   pool = await createTestPool();
   // Two services starting at once must not clash.
   const runs = await Promise.all([migrate(pool), migrate(pool)]);
-  expect(runs.flat()).toEqual(["001_init.sql"]);
+  expect(runs.flat()).toEqual(["001_init.sql", "002_approvals.sql"]);
 });
 afterAll(() => pool.end());
 
 describe("config", () => {
+  it("names the invalid settings without showing their values", () => {
+    expect(() => loadEnv({ PORT: "secret" })).toThrow("Missing or invalid settings: PORT, DATABASE_URL");
+  });
   it("ships valid criteria and roles", () => {
     expect(criteria.weights).toEqual({ cost: 50, delivery: 25, warranty: 15, credit: 10 });
     expect(Object.keys(loadRoles())).toEqual(["engineering", "legal", "accounting", "director"]);

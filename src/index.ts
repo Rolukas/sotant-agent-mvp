@@ -5,10 +5,14 @@ import { createDocumentReader } from "./integrations/claude.ts";
 import { createDriveStore } from "./integrations/drive.ts";
 import { createMailStore, restrictRecipients } from "./integrations/gmail.ts";
 import { createGoogleAuth } from "./integrations/google.ts";
+import { createSlack } from "./integrations/slack.ts";
 import { evaluateCases, type EvaluationDeps } from "./services/evaluation.ts";
 import { discoverRequisitions, prepareNewCases, type IntakeDeps } from "./services/intake.ts";
+import { postPendingMessages, type NotificationDeps } from "./services/notifications.ts";
+import { createProposals } from "./services/proposal.ts";
 import { closeFinishedCollections, receiveQuotes, type QuoteDeps } from "./services/quotes.ts";
 import { sendRequests, type RequestDeps } from "./services/requests.ts";
+import { registerSlackActions } from "./slackActions.ts";
 import { startWorker } from "./worker.ts";
 
 const env = loadEnv();
@@ -20,16 +24,7 @@ const pool = createPool(env.DATABASE_URL);
 const applied = await migrate(pool);
 if (applied.length > 0) console.log("Migrations applied:", applied.join(", "));
 
-const server = createApp({
-  pool,
-  adminToken: env.ADMIN_TOKEN,
-  deadlineMinutes: env.QUOTE_DEADLINE_MINUTES,
-}).listen(env.PORT, (error) => {
-  if (error) throw error;
-  console.log(`Listening on port ${env.PORT}`);
-});
-
-function runWorker(settings: WorkerEnv) {
+function startBackground(settings: WorkerEnv) {
   const auth = createGoogleAuth({
     clientId: settings.GOOGLE_CLIENT_ID,
     clientSecret: settings.GOOGLE_CLIENT_SECRET,
@@ -49,7 +44,19 @@ function runWorker(settings: WorkerEnv) {
   const requests: RequestDeps = { pool, mail, deadlineMinutes: env.QUOTE_DEADLINE_MINUTES };
   const quotes: QuoteDeps = { pool, mail, drive, casesFolderId: settings.DRIVE_CASES_FOLDER_ID };
   const evaluation: EvaluationDeps = { pool, drive, reader, loadCriteria };
-  return startWorker(
+  const slack = createSlack({
+    botToken: settings.SLACK_BOT_TOKEN,
+    signingSecret: settings.SLACK_SIGNING_SECRET,
+    channelId: settings.SLACK_CHANNEL_ID,
+  });
+  registerSlackActions(slack.app, { pool, messenger: slack.messenger, loadRoles });
+  const proposals: NotificationDeps = {
+    pool,
+    drive,
+    casesFolderId: settings.DRIVE_CASES_FOLDER_ID,
+    messenger: slack.messenger,
+  };
+  const worker = startWorker(
     [
       { name: "discover requisitions", run: () => discoverRequisitions(intake) },
       { name: "prepare new cases", run: () => prepareNewCases(intake) },
@@ -63,21 +70,34 @@ function runWorker(settings: WorkerEnv) {
         },
       },
       { name: "evaluate quotes", run: () => evaluateCases(evaluation) },
+      { name: "create proposals", run: () => createProposals(proposals) },
+      { name: "post messages", run: () => postPendingMessages(proposals) },
     ],
     env.POLL_INTERVAL_SECONDS * 1000,
   );
+  return { worker, slackRouter: slack.router };
 }
 
 const workerEnv = loadWorkerEnv();
-const worker = workerEnv.env ? runWorker(workerEnv.env) : undefined;
+const background = workerEnv.env ? startBackground(workerEnv.env) : undefined;
 if (workerEnv.missing) {
   console.warn(`Background loop is OFF. Missing settings: ${workerEnv.missing.join(", ")}`);
 }
 
+const server = createApp({
+  pool,
+  adminToken: env.ADMIN_TOKEN,
+  deadlineMinutes: env.QUOTE_DEADLINE_MINUTES,
+  slackRouter: background?.slackRouter,
+}).listen(env.PORT, (error) => {
+  if (error) throw error;
+  console.log(`Listening on port ${env.PORT}`);
+});
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     const closed = new Promise((resolve) => server.close(resolve));
-    void Promise.all([closed, worker?.stop()])
+    void Promise.all([closed, background?.worker.stop()])
       .then(() => pool.end())
       .then(() => process.exit(0));
   });

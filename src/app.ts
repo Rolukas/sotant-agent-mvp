@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import express, { type NextFunction, type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import { listEvents } from "./audit.ts";
 import { withTransaction, type Pool } from "./db.ts";
 import { logError } from "./log.ts";
@@ -22,14 +22,17 @@ export interface AppOptions {
   pool: Pool;
   adminToken?: string | undefined;
   deadlineMinutes: number;
+  /** Receives Slack's buttons and forms. Checks their signature itself. */
+  slackRouter?: RequestHandler | undefined;
 }
 
 /** Admin routes have one shared token, so the log cannot tell who used it. */
 const ADMIN = { type: "human", id: "admin-token" } as const;
 
-export function createApp({ pool, adminToken, deadlineMinutes }: AppOptions) {
+export function createApp({ pool, adminToken, deadlineMinutes, slackRouter }: AppOptions) {
   const app = express();
   app.disable("x-powered-by");
+  if (slackRouter) app.use(slackRouter);
 
   app.get("/health", async (_req, res) => {
     try {

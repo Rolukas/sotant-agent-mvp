@@ -122,7 +122,7 @@ beforeEach(async () => {
       listInbox: async () => inbox.map((e) => e.id),
       read: async (id) => inbox.find((e) => e.id === id)!,
     },
-    drive: { listFiles: vi.fn(), readAsPdf: vi.fn(), readSheetAsCsv: vi.fn(), saveQuote },
+    drive: { listFiles: vi.fn(), readAsPdf: vi.fn(), readSheetAsCsv: vi.fn(), saveQuote, saveProposal: vi.fn() },
   };
 });
 

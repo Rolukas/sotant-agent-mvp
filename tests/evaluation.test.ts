@@ -212,6 +212,7 @@ describe("evaluating a case", () => {
         readAsPdf: async (id) => Buffer.from(id),
         readSheetAsCsv: vi.fn(),
         saveQuote: vi.fn(),
+        saveProposal: vi.fn(),
       },
       reader: { readRequisition: vi.fn(), readQuote, readTerms: async () => ({ data: goodTerms, trace }) },
       loadCriteria: () => current,

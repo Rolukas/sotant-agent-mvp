@@ -111,6 +111,7 @@ describe("intake", () => {
         readAsPdf,
         readSheetAsCsv: async () => sheet,
         saveQuote: vi.fn(),
+        saveProposal: vi.fn(),
       },
       reader: { readRequisition, readQuote: vi.fn(), readTerms: vi.fn() },
       requisitionsFolderId: "folder",

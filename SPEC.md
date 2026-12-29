@@ -542,10 +542,12 @@ Supplier A   ✅ Compliant       12-month warranty
 Supplier B   ✅ Compliant       12-month warranty
 Supplier C   ❌ Not compliant   6-month warranty (minimum 12), p. 1
 
-[Confirm review]  [Correct]  [View quotes]
+[Confirm review]  [Correct]
 ```
 
-- **Confirm review:** accepts all verdicts. It is not shown if any offer is in `NEEDS_INFO`.
+Each supplier's name links to its quote.
+
+- **Confirm review:** accepts all verdicts. It is not shown if any offer is in `NEEDS_INFO`; the other button then says **Decide**.
 - **Correct:** opens a modal to choose each offer's verdict. A reason is required for every change.
 - Once decided, the message is updated with the name, time and result, and the buttons are removed.
 - Both the agent's verdict and the final one are kept, to measure how often the agent is corrected.
@@ -579,7 +581,7 @@ Slack requires a response within 3 seconds. The service acknowledges first and d
 - A 0-day delivery is calculated as 1. If the maximum warranty or credit is 0, that factor is 0 for every offer.
 - Credit days that are not stated count as 0.
 - Tie-breaker: lower cost, then shorter delivery time.
-- The calculation is pure code. Claude only writes the explanation from the result.
+- The calculation is pure code. The explanation is also written by code from the result, so it cannot claim anything the numbers do not show.
 
 ### Demo example
 
@@ -624,6 +626,7 @@ Engineering ✅  Legal ✅  Accounting ✅
 - **Reject** opens a modal with a required reason and closes the case.
 - The approval stores an exact copy of the recommendation: supplier, amount, quote and its hash.
 - The result is posted in Slack and added to the document.
+- An offer that all departments accept but has no price or shipping cannot be compared, so it is excluded with that reason.
 - The approval authorizes the purchase, but **the system does not execute it**.
 
 ### Acceptance criteria
@@ -696,6 +699,8 @@ The cost difference is **not** presented as actual savings: that would require G
 | Double click or repeated event | The unique constraint keeps the first decision |
 
 Every move to `NEEDS_ATTENTION` notifies Slack with the case, the cause and the suggested action.
+
+Messages are posted by the background loop and recorded in `slack_messages`. If Slack is down, they are posted later. A crash right after posting can repeat a message, but only one decision counts.
 
 ## 15. Security
 
@@ -783,6 +788,7 @@ sotant-agent-mvp/
 │   ├── index.ts            startup and background tasks
 │   ├── app.ts              API routes
 │   ├── worker.ts           background loop
+│   ├── slackActions.ts     buttons and forms
 │   ├── stateMachine.ts     transitions
 │   ├── db.ts               connection, transactions and migrations
 │   ├── schemas.ts          Zod contracts
@@ -805,7 +811,10 @@ sotant-agent-mvp/
 │       ├── rules.ts        department rules
 │       ├── scoring.ts
 │       ├── reviews.ts      department decisions
-│       └── proposal.ts
+│       ├── proposal.ts     ranking and director decision
+│       ├── proposalDocument.ts
+│       ├── messages.ts     Slack messages and forms
+│       └── notifications.ts
 ├── config/
 │   ├── criteria.yaml
 │   └── roles.yaml

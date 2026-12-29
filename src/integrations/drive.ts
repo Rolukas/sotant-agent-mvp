@@ -19,6 +19,8 @@ export interface DriveStore {
   readSheetAsCsv(fileId: string): Promise<string>;
   /** Returns the file ID. Saving the same email again returns the file already saved. */
   saveQuote(quote: QuoteFile): Promise<string>;
+  /** Creates the case's proposal as a Google Doc, or replaces its content. Returns the file ID. */
+  saveProposal(proposal: ProposalFile): Promise<string>;
 }
 
 export interface QuoteFile {
@@ -28,6 +30,12 @@ export interface QuoteFile {
   name: string;
   /** A PDF, or the text of an email with no attachment, which becomes a Google Doc. */
   content: Buffer | string;
+}
+
+export interface ProposalFile {
+  casesFolderId: string;
+  caseId: string;
+  html: string;
 }
 
 /** A problem with the file itself. The message is safe to show to people. */
@@ -121,6 +129,28 @@ export function createDriveStore(auth: GoogleAuth): DriveStore {
           appProperties: { gmail_message_id: messageId },
         },
         media: { mimeType: isText ? "text/plain" : PDF, body: Readable.from([content]) },
+        fields: "id",
+      });
+      return data.id!;
+    },
+
+    async saveProposal({ casesFolderId, caseId, html }) {
+      const media = { mimeType: "text/html", body: Readable.from([html]) };
+      const saved = await findFirst(
+        `appProperties has { key='gmt_proposal_for' and value=${quoted(caseId)} }`,
+      );
+      if (saved) {
+        await drive.files.update({ fileId: saved, media });
+        return saved;
+      }
+      const { data } = await drive.files.create({
+        requestBody: {
+          name: `Proposal ${caseId}`,
+          mimeType: GOOGLE_DOC,
+          parents: [await ensureFolder(caseId, casesFolderId)],
+          appProperties: { gmt_proposal_for: caseId },
+        },
+        media,
         fields: "id",
       });
       return data.id!;

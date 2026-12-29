@@ -1,6 +1,7 @@
 # Slack user IDs (for example U012ABCDEF) allowed to decide for each role.
 # An empty list means nobody can decide for that role.
-engineering: []
-legal: []
-accounting: []
-director: []
+# For the demo, one person holds every role. In production, use different people.
+engineering: [U0D0S2FGKGB]
+legal: [U0D0S2FGKGB]
+accounting: [U0D0S2FGKGB]
+director: [U0D0S2FGKGB]
