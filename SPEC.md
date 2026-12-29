@@ -176,6 +176,8 @@ The steps are known and some approvals are mandatory. **Code controls the order,
 ## 6. Data model
 
 ```sql
+CREATE SEQUENCE case_number_seq;              -- number in the case ID
+
 CREATE TABLE cases (
   id              TEXT PRIMARY KEY,            -- GMT-2026-0001
   drive_file_id   TEXT NOT NULL UNIQUE,        -- prevents processing twice
@@ -693,6 +695,7 @@ With the Google app set to external and in testing mode, the authorization **exp
 ### Environment variables
 
 ```dotenv
+PORT=3000
 DATABASE_URL=
 ANTHROPIC_API_KEY=
 CLAUDE_MODEL=claude-opus-5-6
@@ -827,7 +830,24 @@ They run with Vitest (`npm test`).
 
 ### Demo data
 
-One valve requisition, 3 fictitious suppliers and their PDFs, with the values from section 11. The suppliers' emails point to a second account controlled by the team, with the aliases `+supplierA`, `+supplierB` and `+supplierC`. Because each request uses its own thread, replies can be told apart even though they come from the same account.
+One valve requisition, 3 fictitious suppliers and their PDFs, with the values from section 11. The requisition text is in `demo/requisition.html`.
+
+### Demo accounts
+
+| Account | Use |
+|---|---|
+| `gmt.rolando.sotant.demo@gmail.com` | The agent: sends requests, receives quotes, owns the Drive folders and the Slack workspace |
+| `gmt.rolando.sotant.suppliers.demo@gmail.com` | The suppliers: receives every request and replies with the quotes |
+
+The `suppliers` sheet uses aliases that all arrive in the suppliers account:
+
+| Supplier | Email |
+|---|---|
+| Supplier A | `gmt.rolando.sotant.suppliers.demo+supplierA@gmail.com` |
+| Supplier B | `gmt.rolando.sotant.suppliers.demo+supplierB@gmail.com` |
+| Supplier C | `gmt.rolando.sotant.suppliers.demo+supplierC@gmail.com` |
+
+Because each request uses its own thread, replies can be told apart even though they come from the same account. `EMAIL_ALLOWLIST` contains only these three addresses.
 
 ### Script (5 to 7 minutes)
 
