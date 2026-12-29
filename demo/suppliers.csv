@@ -1,0 +1,6 @@
+name,email,categories,active
+Supplier A,you+supplierA@example.com,valves;fittings,yes
+Supplier B,you+supplierB@example.com,valves,yes
+Supplier C,you+supplierC@example.com,valves;pumps,yes
+Supplier D,you+supplierD@example.com,electrical,yes
+Supplier E,you+supplierE@example.com,valves,no

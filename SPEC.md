@@ -7,6 +7,8 @@
 | **Time limit** | 4 hours |
 | **Deliverable** | Deployed service, repository and a demo of one complete case |
 
+> **Status (2026-12-29):** all P0 requirements are built and were tested with one complete case on Railway. The P1 requirements, D6 (search outside the list) and D7 (metrics), are designed here but not built.
+
 ## Contents
 
 1. [Problem and goal](#1-problem-and-goal)
@@ -167,13 +169,15 @@ The steps are known and some approvals are mandatory. **Code controls the order,
 | `GET /health` | Service and database status | Public, no internal data |
 | `POST /slack/events` | Buttons and modals | Slack signature |
 | `GET /cases/{id}/audit` | A case's history | `ADMIN_TOKEN` |
-| `GET /metrics` | Aggregate metrics (P1) | `ADMIN_TOKEN` |
+| `GET /metrics` | Aggregate metrics (P1, not built) | `ADMIN_TOKEN` |
 | `POST /admin/cases/{id}/close-collection` | Close quote collection during the demo | `ADMIN_TOKEN` |
 | `POST /admin/cases/{id}/retry` | Resume from `NEEDS_ATTENTION` | `ADMIN_TOKEN` |
 
 `ADMIN_TOKEN` is sent in the `Authorization` header, never in the URL.
 
 ## 6. Data model
+
+This is the first migration. The second one adds `cases.proposal` and the `slack_messages` table.
 
 ```sql
 CREATE SEQUENCE case_number_seq;              -- number in the case ID
@@ -315,13 +319,13 @@ Columns: `name`, `email`, `categories` (separated by `;`) and `active` (`yes`/`n
 
 Claude uses the web search tool and proposes up to 3 candidates with name, website, public email and source. **Someone from Engineering must authorize in Slack before any of them is contacted.** External suppliers are flagged in the proposal.
 
-If P1 is not built, the case moves to `NEEDS_ATTENTION` with a notice that there is no supplier on the list.
+P1 is not built, so for now the case moves to `NEEDS_ATTENTION` with a notice that there is no supplier on the list.
 
 ### Acceptance criteria
 
-- [ ] A new requisition creates exactly one case, even if the loop runs several times.
-- [ ] Only active suppliers in the category are used.
-- [ ] An incomplete requisition sends no emails.
+- [x] A new requisition creates exactly one case, even if the loop runs several times.
+- [x] Only active suppliers in the category are used.
+- [x] An incomplete requisition sends no emails.
 
 ## 8. Email: requests and quotes
 
@@ -368,7 +372,7 @@ Every 30 seconds the service looks for recent messages in the inbox. It also tak
 4. If there is no PDF, converts the email text into the quote document.
 5. Marks the request as `ANSWERED` and records the event.
 
-An unmatched message is not processed: Slack is notified if it mentions a case. Automatic replies are never taken as quotes, and a delivery failure marks the request as `FAILED`.
+An unmatched message is recorded but not processed or announced. Automatic replies are never taken as quotes, and a delivery failure marks the request as `FAILED`.
 
 ### Closing
 
@@ -379,9 +383,9 @@ An unmatched message is not processed: Slack is notified if it mentions a case. 
 
 ### Acceptance criteria
 
-- [ ] A real email goes out and a real reply with a PDF comes in.
-- [ ] The PDF ends up in the case folder.
-- [ ] The same message never creates two quotes.
+- [x] A real email goes out and a real reply with a PDF comes in.
+- [x] The PDF ends up in the case folder.
+- [x] The same message never creates two quotes.
 
 ## 9. Extraction with Claude
 
@@ -502,8 +506,8 @@ Requisitions follow the same pattern with their own schema.
 
 ### Acceptance criteria
 
-- [ ] The data extracted from the 3 demo PDFs matches the documents.
-- [ ] A missing warranty is returned as `null`.
+- [x] The data extracted from the 3 demo PDFs matches the documents.
+- [x] A missing warranty is returned as `null`.
 
 ## 10. Department review
 
@@ -556,9 +560,9 @@ Slack requires a response within 3 seconds. The service acknowledges first and d
 
 ### Acceptance criteria
 
-- [ ] The case does not advance until it has all three confirmations.
-- [ ] A user without the role gets a private notice and changes nothing.
-- [ ] Two clicks in a row record a single decision.
+- [x] The case does not advance until it has all three confirmations.
+- [x] A user without the role gets a private notice and changes nothing.
+- [x] Two clicks in a row record a single decision.
 
 ## 11. Cost-benefit
 
@@ -631,9 +635,9 @@ Engineering ✅  Legal ✅  Accounting ✅
 
 ### Acceptance criteria
 
-- [ ] The proposal exists in Drive before the director is notified.
-- [ ] Only the director can decide.
-- [ ] The decision records the person, time, supplier and amount.
+- [x] The proposal exists in Drive before the director is notified.
+- [x] Only the director can decide.
+- [x] The decision records the person, time, supplier and amount.
 
 ## 13. Audit and metrics
 
@@ -687,7 +691,9 @@ The cost difference is **not** presented as actual savings: that would require G
 
 | Situation | Behavior |
 |---|---|
-| Temporary Google, Slack or Claude failure | Up to 3 attempts with increasing waits; then `NEEDS_ATTENTION` |
+| Temporary Google or Slack failure | Tried again on the next pass; a requisition that cannot be read moves to `NEEDS_ATTENTION` |
+| Temporary Claude failure | Up to 3 attempts; then `NEEDS_ATTENTION` |
+| Requisition that is not a PDF or a Google Doc | `NEEDS_ATTENTION` |
 | Uncertain result when sending an email | Do not resend; ask for review |
 | Service restart | Continue from Postgres |
 | PDF unreadable, encrypted or larger than 20 MB | Save it if possible and ask for review |
@@ -818,8 +824,8 @@ sotant-agent-mvp/
 ├── config/
 │   ├── criteria.yaml
 │   └── roles.yaml
-├── demo/                   requisition, suppliers and 3 PDFs
-├── migrations/001_init.sql
+├── demo/                   guide, requisition, suppliers and 3 quotes
+├── migrations/
 ├── scripts/google-auth.ts  obtains the refresh token
 ├── tests/                  Vitest
 ├── .env.example
@@ -875,7 +881,7 @@ They run with Vitest (`npm test`).
 
 ### Demo data
 
-One valve requisition, 3 fictitious suppliers and their PDFs, with the values from section 11. The requisition text is in `demo/requisition.html` and the PDFs are in `demo/quotes/`.
+One valve requisition, 3 fictitious suppliers and their PDFs, with the values from section 11. The requisition is `demo/requisition.pdf` and the quotes are in `demo/quotes/`. `demo/README.md` explains how the result depends on the date.
 
 ### Demo accounts
 
@@ -909,13 +915,13 @@ Keep a completed case as a backup in case an external service fails during the d
 
 ### Final acceptance
 
-- [ ] R1 to R4 work with real services at the public URL.
-- [ ] D1 to D5 are visible in a single case.
-- [ ] The cheapest non-compliant offer is excluded, with a reason.
-- [ ] A user without permission cannot approve.
-- [ ] The history is complete and cannot be edited from the application.
-- [ ] The README covers installation, variables, the demo and limitations.
-- [ ] The repository contains no secrets.
+- [x] R1 to R4 work with real services at the public URL.
+- [x] D1 to D5 are visible in a single case.
+- [x] The cheapest non-compliant offer is excluded, with a reason.
+- [x] A user without permission cannot approve (automated test).
+- [x] The history is complete and cannot be edited from the application.
+- [x] The README covers installation, variables, the demo and limitations.
+- [x] The repository contains no secrets.
 
 ## 19. Assumptions and open questions
 
