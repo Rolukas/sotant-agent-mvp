@@ -10,6 +10,7 @@ const Env = z.object({
   DATABASE_URL: z.string().min(1),
   ADMIN_TOKEN: optional,
   POLL_INTERVAL_SECONDS: z.coerce.number().positive().default(30),
+  QUOTE_DEADLINE_MINUTES: z.coerce.number().positive().default(4320),
   CLAUDE_MODEL: z.string().min(1).default("claude-opus-5-6"),
 });
 
@@ -20,7 +21,13 @@ const WorkerEnv = z.object({
   GOOGLE_CLIENT_SECRET: z.string().min(1),
   GOOGLE_REFRESH_TOKEN: z.string().min(1),
   DRIVE_REQUISITIONS_FOLDER_ID: z.string().min(1),
+  DRIVE_CASES_FOLDER_ID: z.string().min(1),
   DRIVE_SUPPLIERS_FILE_ID: z.string().min(1),
+  // Required, so forgetting it can never mean "email anyone". Use * to allow any address.
+  EMAIL_ALLOWLIST: z
+    .string()
+    .transform((list) => list.split(",").map((address) => address.trim()).filter(Boolean))
+    .refine((list) => list.length > 0),
 });
 export type WorkerEnv = z.infer<typeof WorkerEnv>;
 

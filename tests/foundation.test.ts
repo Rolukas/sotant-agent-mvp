@@ -147,7 +147,7 @@ describe("API", () => {
     fetch(url + path, token ? { headers: { authorization: `Bearer ${token}` } } : {});
 
   beforeAll(async () => {
-    server = createApp({ pool, adminToken: "test-token" }).listen(0);
+    server = createApp({ pool, adminToken: "test-token", deadlineMinutes: 60 }).listen(0);
     await new Promise((r) => server.once("listening", r));
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
@@ -169,7 +169,7 @@ describe("API", () => {
   });
 
   it("keeps admin routes closed when no token is configured", async () => {
-    const open = createApp({ pool }).listen(0);
+    const open = createApp({ pool, deadlineMinutes: 60 }).listen(0);
     await new Promise((r) => open.once("listening", r));
     const { port } = open.address() as AddressInfo;
     const res = await fetch(`http://127.0.0.1:${port}/cases/x/audit`, {
@@ -181,7 +181,7 @@ describe("API", () => {
 
   it("reports 503 when the database is down", async () => {
     const down = createPool("postgres://x:x@127.0.0.1:1/x");
-    const app = createApp({ pool: down }).listen(0);
+    const app = createApp({ pool: down, deadlineMinutes: 60 }).listen(0);
     await new Promise((r) => app.once("listening", r));
     const res = await fetch(`http://127.0.0.1:${(app.address() as AddressInfo).port}/health`);
     app.close();

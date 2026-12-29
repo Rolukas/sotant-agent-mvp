@@ -356,7 +356,7 @@ GMT Purchasing
 
 The text comes from a template. The budget is **not** shared with the supplier.
 
-To avoid sending twice, the request moves to `SENDING` before calling Gmail and to `SENT` afterwards. If the service restarts and finds one in `SENDING`, it does not resend it: it asks for human review.
+To avoid sending twice, the request moves to `SENDING` before calling Gmail and to `SENT` afterwards. If the service restarts and finds one in `SENDING`, it looks for the email in Gmail's Sent folder. If it is not there, it does not resend it: it asks for human review.
 
 ### Receiving
 
@@ -368,7 +368,7 @@ Every 30 seconds the service looks for recent messages in the inbox and, for eac
 4. If there is no PDF, converts the email text into the quote document.
 5. Marks the request as `ANSWERED` and records the event.
 
-An unmatched message is not processed: Slack is notified.
+An unmatched message is not processed: Slack is notified if it mentions a case. Automatic replies are never taken as quotes, and a delivery failure marks the request as `FAILED`.
 
 ### Closing
 
@@ -830,7 +830,7 @@ They run with Vitest (`npm test`).
 
 ### Demo data
 
-One valve requisition, 3 fictitious suppliers and their PDFs, with the values from section 11. The requisition text is in `demo/requisition.html`.
+One valve requisition, 3 fictitious suppliers and their PDFs, with the values from section 11. The requisition text is in `demo/requisition.html` and the PDFs are in `demo/quotes/`.
 
 ### Demo accounts
 

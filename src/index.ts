@@ -3,8 +3,11 @@ import { loadCriteria, loadEnv, loadRoles, loadWorkerEnv, type WorkerEnv } from 
 import { createPool, migrate } from "./db.ts";
 import { createDocumentReader } from "./integrations/claude.ts";
 import { createDriveStore } from "./integrations/drive.ts";
+import { createMailStore, restrictRecipients } from "./integrations/gmail.ts";
 import { createGoogleAuth } from "./integrations/google.ts";
 import { discoverRequisitions, prepareNewCases, type IntakeDeps } from "./services/intake.ts";
+import { closeFinishedCollections, receiveQuotes, type QuoteDeps } from "./services/quotes.ts";
+import { sendRequests, type RequestDeps } from "./services/requests.ts";
 import { startWorker } from "./worker.ts";
 
 const env = loadEnv();
@@ -16,7 +19,11 @@ const pool = createPool(env.DATABASE_URL);
 const applied = await migrate(pool);
 if (applied.length > 0) console.log("Migrations applied:", applied.join(", "));
 
-const server = createApp({ pool, adminToken: env.ADMIN_TOKEN }).listen(env.PORT, (error) => {
+const server = createApp({
+  pool,
+  adminToken: env.ADMIN_TOKEN,
+  deadlineMinutes: env.QUOTE_DEADLINE_MINUTES,
+}).listen(env.PORT, (error) => {
   if (error) throw error;
   console.log(`Listening on port ${env.PORT}`);
 });
@@ -27,18 +34,31 @@ function runWorker(settings: WorkerEnv) {
     clientSecret: settings.GOOGLE_CLIENT_SECRET,
     refreshToken: settings.GOOGLE_REFRESH_TOKEN,
   });
+  const drive = createDriveStore(auth);
+  const mail = restrictRecipients(createMailStore(auth), settings.EMAIL_ALLOWLIST);
   const intake: IntakeDeps = {
     pool,
-    drive: createDriveStore(auth),
+    drive,
     reader: createDocumentReader(settings.ANTHROPIC_API_KEY, env.CLAUDE_MODEL),
     requisitionsFolderId: settings.DRIVE_REQUISITIONS_FOLDER_ID,
     suppliersFileId: settings.DRIVE_SUPPLIERS_FILE_ID,
     loadCriteria,
   };
+  const requests: RequestDeps = { pool, mail, deadlineMinutes: env.QUOTE_DEADLINE_MINUTES };
+  const quotes: QuoteDeps = { pool, mail, drive, casesFolderId: settings.DRIVE_CASES_FOLDER_ID };
   return startWorker(
     [
       { name: "discover requisitions", run: () => discoverRequisitions(intake) },
       { name: "prepare new cases", run: () => prepareNewCases(intake) },
+      { name: "send requests", run: () => sendRequests(requests) },
+      {
+        // Together: if Gmail cannot be read, no case may close, because replies could be waiting.
+        name: "receive quotes",
+        run: async () => {
+          await receiveQuotes(quotes);
+          await closeFinishedCollections(quotes);
+        },
+      },
     ],
     env.POLL_INTERVAL_SECONDS * 1000,
   );

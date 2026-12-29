@@ -2,7 +2,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { listEvents } from "./audit.ts";
 import { withTransaction, type Pool } from "./db.ts";
-import { CaseNotFoundError, InvalidTransitionError, resumeCase } from "./stateMachine.ts";
+import { retryCase } from "./services/cases.ts";
+import { closeCollection } from "./services/quotes.ts";
+import { CaseNotFoundError, InvalidTransitionError } from "./stateMachine.ts";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 
@@ -15,7 +17,16 @@ function requireAdmin(token: string | undefined) {
   };
 }
 
-export function createApp({ pool, adminToken }: { pool: Pool; adminToken?: string | undefined }) {
+export interface AppOptions {
+  pool: Pool;
+  adminToken?: string | undefined;
+  deadlineMinutes: number;
+}
+
+/** Admin routes have one shared token, so the log cannot tell who used it. */
+const ADMIN = { type: "human", id: "admin-token" } as const;
+
+export function createApp({ pool, adminToken, deadlineMinutes }: AppOptions) {
   const app = express();
   app.disable("x-powered-by");
 
@@ -39,9 +50,15 @@ export function createApp({ pool, adminToken }: { pool: Pool; adminToken?: strin
 
   app.post("/admin/cases/:id/retry", requireAdmin(adminToken), async (req, res) => {
     const caseId = String(req.params.id);
-    const actor = { type: "human", id: "admin-token" } as const;
-    const status = await withTransaction(pool, (tx) => resumeCase(tx, caseId, actor));
+    const status = await withTransaction(pool, (tx) => retryCase(tx, caseId, ADMIN, deadlineMinutes));
     res.json({ case_id: caseId, status });
+  });
+
+  app.post("/admin/cases/:id/close-collection", requireAdmin(adminToken), async (req, res) => {
+    const caseId = String(req.params.id);
+    const closed = await withTransaction(pool, (tx) => closeCollection(tx, caseId, ADMIN));
+    if (!closed) return void res.status(409).json({ error: "this case has no quotes yet" });
+    res.json({ case_id: caseId, status: "EVALUATING" });
   });
 
   app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {

@@ -110,6 +110,7 @@ describe("intake", () => {
         listFiles: async () => fileIds.map((id) => ({ id, name: id })),
         readAsPdf,
         readSheetAsCsv: async () => sheet,
+        saveQuote: vi.fn(),
       },
       reader: { readRequisition },
       requisitionsFolderId: "folder",
@@ -142,7 +143,7 @@ describe("intake", () => {
     expect(await rfqsOf(id)).toEqual([]);
     expect(await reasonOf(id)).toBe("Incomplete requisition: quantity is missing");
 
-    const server = createApp({ pool, adminToken: "t" }).listen(0);
+    const server = createApp({ pool, adminToken: "t", deadlineMinutes: 60 }).listen(0);
     await new Promise((r) => server.once("listening", r));
     const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/admin/cases/${id}/retry`;
     const retry = (token: string) =>
