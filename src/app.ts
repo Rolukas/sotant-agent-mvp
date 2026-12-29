@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { listEvents } from "./audit.ts";
 import { withTransaction, type Pool } from "./db.ts";
+import { logError } from "./log.ts";
 import { retryCase } from "./services/cases.ts";
 import { closeCollection } from "./services/quotes.ts";
 import { CaseNotFoundError, InvalidTransitionError } from "./stateMachine.ts";
@@ -35,7 +36,7 @@ export function createApp({ pool, adminToken, deadlineMinutes }: AppOptions) {
       await pool.query("SELECT 1");
       res.json({ status: "ok", database: "ok" });
     } catch (error) {
-      console.error("Health check failed:", error);
+      logError("Health check failed", error);
       res.status(503).json({ status: "error", database: "unreachable" });
     }
   });
@@ -69,7 +70,7 @@ export function createApp({ pool, adminToken, deadlineMinutes }: AppOptions) {
     if (error instanceof InvalidTransitionError) {
       return void res.status(409).json({ error: error.message });
     }
-    console.error("Request failed:", error);
+    logError("Request failed", error);
     res.status(500).json({ error: "internal error" });
   });
 

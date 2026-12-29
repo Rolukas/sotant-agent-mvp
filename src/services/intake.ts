@@ -3,6 +3,7 @@ import type { Criteria } from "../config.ts";
 import { withTransaction, type Pool } from "../db.ts";
 import type { DocumentReader } from "../integrations/claude.ts";
 import { UnreadableFileError, type DriveStore } from "../integrations/drive.ts";
+import { logError } from "../log.ts";
 import { checkRequisition, type Requisition } from "../schemas.ts";
 import { flagCase } from "../stateMachine.ts";
 import { createCase } from "./cases.ts";
@@ -54,7 +55,7 @@ export async function prepareNewCases(deps: IntakeDeps): Promise<void> {
     try {
       await prepareCase(deps, newCase);
     } catch (error) {
-      console.error(`Case ${newCase.id} could not be prepared:`, error);
+      logError(`Case ${newCase.id} could not be prepared`, error);
       // Only known messages go to the case; others could carry internal details.
       const known = error instanceof UnreadableFileError || error instanceof SupplierListError;
       const reason = known ? error.message : "The requisition could not be processed; see the logs";

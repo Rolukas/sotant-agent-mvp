@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { logError } from "./log.ts";
 
 export interface Task {
   name: string;
@@ -15,7 +16,7 @@ export function startWorker(tasks: Task[], intervalMs: number) {
       for (const { name, run } of tasks) {
         if (signal.aborted) return;
         // One failing service must not stop the others; the next pass tries again.
-        await run().catch((error: unknown) => console.error(`Task "${name}" failed:`, error));
+        await run().catch((error: unknown) => logError(`Task "${name}" failed`, error));
       }
       await sleep(intervalMs, undefined, { signal }).catch(() => {});
     }

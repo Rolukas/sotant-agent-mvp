@@ -3,6 +3,7 @@ import { AGENT, recordEvent, type Actor } from "../audit.ts";
 import { withTransaction, type Pool, type Tx } from "../db.ts";
 import { assertPdf, UnreadableFileError, type DriveStore } from "../integrations/drive.ts";
 import type { IncomingEmail, MailStore } from "../integrations/gmail.ts";
+import { logError } from "../log.ts";
 import { CaseNotFoundError, flagCase, transition, type CaseStatus } from "../stateMachine.ts";
 
 export interface QuoteDeps {
@@ -46,7 +47,7 @@ export async function receiveQuotes(deps: QuoteDeps): Promise<void> {
   for (const id of ids) {
     if (known.has(id)) continue;
     await receiveEmail(deps, id).catch((error: unknown) =>
-      console.error(`Email ${id} could not be processed:`, error),
+      logError(`Email ${id} could not be processed`, error),
     );
   }
 }

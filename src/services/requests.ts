@@ -1,6 +1,7 @@
 import { AGENT, recordEvent } from "../audit.ts";
 import { withTransaction, type Pool } from "../db.ts";
 import { EmailNotSentError, EmailRejectedError, type MailStore } from "../integrations/gmail.ts";
+import { logError } from "../log.ts";
 import type { Requisition } from "../schemas.ts";
 import { flagCase, transition } from "../stateMachine.ts";
 
@@ -120,7 +121,7 @@ async function sendForCase({ pool, mail }: RequestDeps, pending: PendingCase): P
         throw error; // logged by the worker; the next pass tries again
       }
       if (!(error instanceof EmailRejectedError)) {
-        console.error(`Case ${caseId}: uncertain result sending an email:`, error);
+        logError(`Case ${caseId}: uncertain result sending an email`, error);
         return flagUncertain(rfq);
       }
       await withTransaction(pool, async (tx) => {
