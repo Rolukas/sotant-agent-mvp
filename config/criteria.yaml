@@ -1,0 +1,25 @@
+# config/criteria.yaml
+version: 1
+base_currency: USD
+exchange_rates:
+  as_of: null          # fill in together with the rates used
+  to_base:
+    USD: "1"
+
+rules:
+  min_warranty_months: 12
+  max_advance_percent: 50
+  total_tolerance_percent: 1
+  unacceptable_clauses:
+    - "Full exclusion of liability for defects"
+    - "Unilateral price change after acceptance"
+
+weights:
+  cost: 50
+  delivery: 25
+  warranty: 15
+  credit: 10
+
+suppliers:
+  max_contacted: 5
+  min_recommended_quotes: 2

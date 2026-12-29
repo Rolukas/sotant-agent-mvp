@@ -1,0 +1,10 @@
+node_modules/
+coverage/
+.pgdata/
+.env
+.env.*
+!.env.example
+token*.json
+credentials*.json
+*.log
+.DS_Store
